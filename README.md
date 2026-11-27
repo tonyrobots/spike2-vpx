@@ -9,25 +9,22 @@ time they're played.
 
 ## Download for Windows
 
-### [Download SPIKE 2 VPX v0.1.0 for Windows x64](https://github.com/ajbergh/spike2-vpx/releases/download/v0.1.0/SPIKE2-VPX-Setup-0.1.0-x64.exe)
+### [Download SPIKE 2 VPX v0.2.0 for Windows x64](https://github.com/ajbergh/spike2-vpx/releases/download/v0.2.0/SPIKE2-VPX-Setup-0.2.0-x64.exe)
 
-[Release notes](https://github.com/ajbergh/spike2-vpx/releases/tag/v0.1.0) ·
-[SHA-256 checksum](https://github.com/ajbergh/spike2-vpx/releases/download/v0.1.0/SPIKE2-VPX-Setup-0.1.0-x64.exe.sha256) ·
+[Release notes](https://github.com/ajbergh/spike2-vpx/releases/tag/v0.2.0) ·
+[SHA-256 checksum](https://github.com/ajbergh/spike2-vpx/releases/download/v0.2.0/SPIKE2-VPX-Setup-0.2.0-x64.exe.sha256) ·
 [Setup instructions](#set-up)
 
 Requires Windows 10 build 19044 or later (x64), WSL 2, and Visual Pinball X
 10.8 or later (x64). Bring your own Stern SPIKE 2 SD-card image and compatible
 VPX table.
 
-### Initial Release
+### New in v0.2.0
 
-- The Windows launcher sets up a private WSL 2 runtime, imports SPIKE 2
-  images, and prepares and launches [supported VPX tables](#supported-vpx-tables).
-- Cabinet setup supports separate playfield, backglass, and Stern LCD displays,
-  saved display profiles, and launch scripts for front ends.
-- [Stern Expression Lighting](#cabinet-lighting) drives compatible Teensy LED
-  controllers. The Lighting tab shows which outputs each image provides and
-  can mirror speaker patterns onto blades when blade data is unavailable.
+- Choose separate drives and folders for the WSL emulator and first-load
+  SD-card cache during installation.
+- The desktop and cabinet views show when a cache copy may make startup
+  take longer than usual.
 
 ## Credits
 
@@ -89,6 +86,16 @@ bottom edge and growing upwards, so it may cover some backbox art. A table witho
 DMD (no VR room) gets a large LCD added where the backbox would stand, shown
 only in VR.
 Settings and setup logs are under `%LOCALAPPDATA%\Spike2Vpx`.
+
+The Windows installer's **SPIKE 2 storage** page lets you choose separate
+drive letters and folders for a new WSL emulator runtime and for first-load
+SD-card copies. Use an empty folder for a new runtime. A custom cache goes
+in a `SPIKE2-VPX-cardcache` subfolder on a Windows drive that WSL can access.
+Leave both fields blank to use `%LOCALAPPDATA%\Spike2Vpx\runtime` and the
+WSL cache. The default WSL cache generally offers faster reads than a
+Windows folder. An already registered app runtime stays in place when you
+rerun the installer. Installer choices affect future cache writes. Runtime
+downloads and ZIP imports use the app's data folder.
 
 Setup verifies that WSL can execute an ARM program inside a chroot. It
 repairs a missing ARM handler in the app's distro, and the launcher checks
