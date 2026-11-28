@@ -3,9 +3,7 @@
 Play Stern SPIKE 2 games with Visual Pinball X on Windows x64. VPX runs the
 playfield and the SPIKE 2 runtime runs the game, LCD, and audio. The bundled
 `Spike2Vpx.Controller` connects them. It has its own name, so SPIKE 2 VPX and
-Pinball Asset Decryptor can be installed side by side. Tables prepared by 0.1.0
-use the old `PAD.Controller` name, and Play moves them to the new one the first
-time they're played.
+Pinball Asset Decryptor can be installed side by side.
 
 ## Download for Windows
 
@@ -73,19 +71,10 @@ nested virtualization enabled on its host.
 The checklist also covers WSLg display and audio, Visual Pinball X 10.8+ x64,
 and the controller. **Get VPX** opens the VPX download page. After installing
 VPX, use **Choose VPX** to pick its folder if the app doesn't find it. Desktop
-play uses `VPinballX64.exe` (or `VPinballX_GL64.exe` if that's the only one
-there). VR uses `VPinballX_GL64.exe` plus a VR runtime (SteamVR, or
-OpenComposite with an OpenXR runtime), and the Setup row shows whether VR is
-ready. When it is, tick **Enable VR** next to Play; the button then says
-**Play in VR**. In VR the Stern LCD
-opens as a borderless window centred on the LCD screen (or the main screen),
-and VPX shows it in the table's backbox. Leave that window uncovered while you
-play. The first time you play a table in VR, its backbox DMD is reshaped to
-the LCD's 16:9 and made opaque in the table file, keeping its width and
-bottom edge and growing upwards, so it may cover some backbox art. A table without a backbox
-DMD (no VR room) gets a large LCD added where the backbox would stand, shown
-only in VR.
-Settings and setup logs are under `%LOCALAPPDATA%\Spike2Vpx`.
+play uses `VPinballX64.exe`, or `VPinballX_GL64.exe` when that is the only
+player in the folder. The Visual Pinball X row also shows whether
+[VR](#play-in-vr) is ready. Settings and setup logs are under
+`%LOCALAPPDATA%\Spike2Vpx`.
 
 The Windows installer's **SPIKE 2 storage** page lets you choose separate
 drive letters and folders for a new WSL emulator runtime and for first-load
@@ -127,6 +116,11 @@ open VPX. Closing VPX stops the run and returns to the library.
 VPX opens directly in play mode with the editor hidden. With the bundled
 controller, the table starts loading as soon as the launcher finds its Stern
 session, while the emulator is still starting.
+
+Play updates a prepared table where it is, once. A table prepared by an
+earlier version creates Pinball Asset Decryptor's `PAD.Controller`, and Play
+moves it to `Spike2Vpx.Controller`. A table that draws its own score display
+on the playfield has it hidden, because the Stern LCD replaces it.
 
 The runtime builds the guest filesystem from a card on its first run and
 opens the source image read-only. Stern high scores and machine settings are
@@ -235,6 +229,26 @@ For LaunchBox, use the exported `.bat` as the game's **Application Path**
 and leave emulator selection off. The script uses the current SPIKE 2 VPX
 settings and stays running until VPX closes. Export again after moving
 the app, table, or image to a different path.
+
+## Play in VR
+
+VR needs `VPinballX_GL64.exe`, the OpenGL build of VPX, in the chosen VPX
+folder, and a VR runtime: SteamVR, or OpenComposite with an OpenXR runtime.
+The Visual Pinball X row in Setup shows whether VR is ready. When it is, tick
+**Enable VR** next to **Play**. The button then says **Play in VR**, and the
+choice is remembered. Exported launch scripts follow it too. Pass `-Vr` to
+`Play-Spike2Vpx.ps1` to start a table in VR directly.
+
+In VR the Stern LCD opens as a borderless window centred on the Stern LCD
+screen, or on the main screen, and VPX shows it in the table's backbox. Leave
+that window uncovered while you play. The cabinet's own LCD placement comes
+back when VPX closes.
+
+The first time you play a table in VR, its backbox DMD is changed in the
+table file to the LCD's 16:9 shape and made opaque. It keeps its width and
+bottom edge and grows upwards, so it may cover some backbox art. A table
+without a backbox DMD, one with no VR room, gets a large LCD where the
+backbox would stand, shown only in VR.
 
 ## Library and maintenance
 

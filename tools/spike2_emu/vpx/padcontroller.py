@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """padcontroller.py - Spike2Vpx.Controller: the Spike 2 emulator as a Visual
-Pinball controller, in the shape of VPinMAME.Controller. (Upstream Pinball
-Asset Decryptor calls its copy PAD.Controller; controller_id.py says why this
-fork has its own name.)
+Pinball controller, in the shape of VPinMAME.Controller. (Pinball Asset
+Decryptor calls its copy PAD.Controller; controller_id.py says why this one
+has its own name.)
 
     python padcontroller.py --register      once, as the user (HKCU; no admin)
     python padcontroller.py --unregister

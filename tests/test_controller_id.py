@@ -19,7 +19,7 @@ LEGACY_SCRIPT = ("' PAD.Controller once Table1_Init has run\n"
 
 
 class IdentityTest(unittest.TestCase):
-    def test_the_fork_has_its_own_name_and_class_id(self):
+    def test_the_app_has_its_own_name_and_class_id(self):
         self.assertNotEqual(controller_id.PROGID.casefold(), controller_id.LEGACY_PROGID.casefold())
         self.assertNotEqual(controller_id.CLSID.casefold(), controller_id.LEGACY_CLSID.casefold())
 
@@ -45,7 +45,7 @@ class MoveTest(unittest.TestCase):
 
     def test_a_current_table_is_left_alone(self):
         with TemporaryDirectory() as folder:
-            table = Path(folder) / "Jaws (PAD).vpx"
+            table = Path(folder) / "Table (PAD).vpx"
             table.write_bytes(b"not read")
             self.assertEqual(padmigrate.controller_in_place(str(table), padmigrate.moved(LEGACY_SCRIPT)), [])
             self.assertEqual(table.read_bytes(), b"not read")
@@ -53,51 +53,27 @@ class MoveTest(unittest.TestCase):
     def test_a_legacy_scripted_table_is_rewritten_and_re_signed_in_place(self):
         written = {}
 
-        class Table:
-            def __init__(self, path):
-                self.ole = SimpleNamespace(close=lambda: None)
-                self.path = path
+        def patch_in_place(path, script=None):
+            written["path"], written["script"] = path, script
+            return True
 
-            def script(self):
-                return LEGACY_SCRIPT
+        fake = SimpleNamespace(VpxTable=self.Table, patch_in_place=patch_in_place)
+        with patch.dict(sys.modules, vpxfile=fake):
+            report = padmigrate.controller_in_place("Table (PAD).vpx", LEGACY_SCRIPT)
+        self.assertEqual(written, {"path": "Table (PAD).vpx", "script": padmigrate.moved(LEGACY_SCRIPT)})
+        self.assertEqual(len(report), 1)
 
-            def verify(self):
-                return True
+    def test_a_table_that_does_not_verify_is_reported(self):
+        fake = SimpleNamespace(VpxTable=self.Table, patch_in_place=lambda path, script=None: False)
+        with patch.dict(sys.modules, vpxfile=fake), self.assertRaisesRegex(OSError, "does not verify"):
+            padmigrate.controller_in_place("Table (PAD).vpx", LEGACY_SCRIPT)
 
-        def write_patched(src, dst, script=None):
-            written["script"] = script
-            Path(dst).write_bytes(b"re-signed")
+    class Table:
+        def __init__(self, path):
+            self.ole = SimpleNamespace(close=lambda: None)
 
-        fake = SimpleNamespace(VpxTable=Table, write_patched=write_patched)
-        with TemporaryDirectory() as folder, patch.dict(sys.modules, vpxfile=fake):
-            table = Path(folder) / "Jaws (PAD).vpx"
-            table.write_bytes(b"legacy")
-            report = padmigrate.controller_in_place(str(table), LEGACY_SCRIPT)
-            self.assertEqual(table.read_bytes(), b"re-signed")
-            self.assertEqual(written["script"], padmigrate.moved(LEGACY_SCRIPT))
-            self.assertEqual(len(report), 1)
-            self.assertEqual(list(Path(folder).iterdir()), [table])
-
-    def test_a_table_that_does_not_verify_is_left_as_it_was(self):
-        class Table:
-            def __init__(self, path):
-                self.ole = SimpleNamespace(close=lambda: None)
-
-            def script(self):
-                return LEGACY_SCRIPT
-
-            def verify(self):
-                return False
-
-        fake = SimpleNamespace(VpxTable=Table,
-                               write_patched=lambda src, dst, script=None: Path(dst).write_bytes(b"bad"))
-        with TemporaryDirectory() as folder, patch.dict(sys.modules, vpxfile=fake):
-            table = Path(folder) / "Jaws (PAD).vpx"
-            table.write_bytes(b"legacy")
-            with self.assertRaisesRegex(OSError, "does not verify"):
-                padmigrate.controller_in_place(str(table), LEGACY_SCRIPT)
-            self.assertEqual(table.read_bytes(), b"legacy")
-            self.assertEqual(list(Path(folder).iterdir()), [table])
+        def script(self):
+            return LEGACY_SCRIPT
 
     def test_a_rom_tables_legacy_helper_is_replaced_with_this_apps(self):
         script = 'LoadVPM "01000000","PADSPIKE2.vbs",3.10'

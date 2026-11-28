@@ -1811,16 +1811,9 @@ def service_keys_in_place(path):
     lines, changed = with_service_keys(script.split("\n"))
     if not changed:
         return []
-    tmp = path + ".pad-keys.tmp"
-    vpxfile.write_patched(path, tmp, script="\n".join(lines))
-    check = vpxfile.VpxTable(tmp)
-    ok = check.verify()
-    check.ole.close()
-    if not ok:
-        os.remove(tmp)
+    if not vpxfile.patch_in_place(path, script="\n".join(lines)):
         return ["WARNING: %s with the service keys does not verify; left as it was"
                 % os.path.basename(path)]
-    os.replace(tmp, path)
     return ["keys: the coin door's service buttons on 7 8 9 0 (Back, Minus, Plus, Select) "
             "and the arrow keys (Left Back, Up Minus, Down Plus, Right Select)"]
 

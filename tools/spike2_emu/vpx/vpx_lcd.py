@@ -71,6 +71,29 @@ def outer_bounds(target, insets):
     return x - left, y - top, right + inset_right, bottom + inset_bottom
 
 
+def display_backup(board=None):
+    conf = Path(board or padlaunch.BOARD) / "display.conf"
+    return conf, conf.with_name(conf.name + ".before-vr")
+
+
+def restore_display(board=None):
+    """Put back the user's display.conf from the backup a VR run keeps while
+    it plays: at its end, or at the next run's start when it was stopped
+    before it could. An empty backup stands for no display.conf."""
+    conf, backup = display_backup(board)
+    try:
+        before = backup.read_bytes()
+    except FileNotFoundError:
+        return
+    if before:
+        tmp = conf.with_name(conf.name + ".tmp")
+        tmp.write_bytes(before)
+        tmp.replace(conf)             # padglhost may read it at any moment
+    else:
+        conf.unlink(missing_ok=True)
+    backup.unlink()
+
+
 class VrLcd:
     """The Stern LCD in the VR backbox for one run: display.conf puts the
     LCD's picture borderless on vr_target's rectangle, a CaptureTarget sits
@@ -79,12 +102,17 @@ class VrLcd:
     capture window has to exist before VPX looks for it."""
 
     def __init__(self, launch, board=None, monitors=None):
-        self.conf = Path(board or padlaunch.BOARD) / "display.conf"
+        self.board = board
+        self.conf, backup = display_backup(board)
         monitors = monitors or padisplay.monitors()
+        restore_display(board)
         try:
-            self.before = self.conf.read_bytes()
+            before = self.conf.read_bytes()
         except FileNotFoundError:
-            self.before = None
+            before = b""
+        tmp = backup.with_name(backup.name + ".tmp")
+        tmp.write_bytes(before)
+        tmp.replace(backup)
         self.rect = vr_target(padisplay.load(self.conf), monitors)
         setting = dict(padisplay.for_rect(list(self.rect), monitors), border=False)
         padisplay.save(setting, str(self.conf), monitors)
@@ -101,17 +129,11 @@ class VrLcd:
             self.put_back()
 
     def put_back(self):
-        if self.before is None:
-            self.conf.unlink(missing_ok=True)
-        else:
-            tmp = self.conf.with_name(self.conf.name + ".tmp")
-            tmp.write_bytes(self.before)
-            tmp.replace(self.conf)        # padglhost may read it at any moment
+        restore_display(self.board)
 
 
 class CaptureTarget:
-    """What VPX captures as the backbox DMD in VR (docs/vr-plan.md, Phase 0):
-    a black borderless window titled CAPTURE_TITLE at *rect*, with the
+    """What VPX captures as the backbox DMD in VR: a black borderless window titled CAPTURE_TITLE at *rect*, with the
     Stern LCD kept on top of it, so the screen VPX copies there is the LCD.
 
     VPX keeps the first window it finds by that title, so this one is
@@ -132,7 +154,9 @@ class CaptureTarget:
         self.ready = threading.Event()
         self.thread = threading.Thread(target=self.run, name="VR capture target", daemon=True)
         self.thread.start()
-        self.ready.wait(5)
+        if not self.ready.wait(5):
+            self.stop.set()
+            raise RuntimeError("The VR capture window did not open within 5 seconds.")
         if self.error:
             raise RuntimeError(f"Could not open the VR capture window. {self.error}")
         self.launch.note(f"[display] VR capture window {CAPTURE_TITLE!r} at Windows {self.rect}.")

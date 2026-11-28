@@ -1,12 +1,12 @@
-"""Move a table prepared for the upstream PAD.Controller to this app's own.
+"""Move a table prepared for the legacy PAD.Controller to this app's own.
 
-Tables prepared by SPIKE 2 VPX 0.1.0 create PAD.Controller, which Windows
-gives to whichever app registered it last (see controller_id.py). Play moves
-such a table to Spike2Vpx.Controller where it is, once, so it never has to be
-prepared again from its download:
+Tables prepared before the app had its own controller name create
+PAD.Controller, which Windows gives to whichever app registered it last (see
+controller_id.py). Play moves such a table to this app's controller where it
+is, once, so it never has to be prepared again from its download:
 
 - a scripted table (vpxshadow) creates the controller in its own script, which
-  is rewritten and the table re-signed, like vpxsounds.quiet_in_place;
+  is rewritten and the table re-signed;
 - a ROM table loads PADSPIKE2.vbs from its folder, which is replaced with this
   app's copy (preparing a table already does that).
 """
@@ -50,16 +50,9 @@ def controller_in_place(path, script):
             exact = table.script()
         finally:
             table.ole.close()
-        tmp = path + ".pad-controller.tmp"
-        vpxfile.write_patched(path, tmp, script=moved(exact))
-        check = vpxfile.VpxTable(tmp)
-        ok = check.verify()
-        check.ole.close()
-        if not ok:
-            os.remove(tmp)
+        if not vpxfile.patch_in_place(path, script=moved(exact)):
             raise OSError("%s does not verify with the new controller name; it was left as it was. "
                           "Choose the original VPX file to prepare a new copy." % os.path.basename(path))
-        os.replace(tmp, path)
         rep.append("controller: %s now creates %s" % (os.path.basename(path), controller_id.PROGID))
     helper = os.path.join(os.path.dirname(path), HELPER)
     if HELPER.lower() in script.lower() and os.path.isfile(helper):

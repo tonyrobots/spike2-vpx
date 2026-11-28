@@ -166,7 +166,8 @@ def openvr_runtime():
     return next((r for r in runtimes if isinstance(r, str) and os.path.isdir(r)), "")
 
 def vpx_exe_names():
-    return [p["name"] for p in VPX_EXES]
+    """The known VPX players for messages: "A or B"."""
+    return " or ".join(p["name"] for p in VPX_EXES)
 
 def vpx_player(exe):
     """The VPX_EXES entry for *exe* (matched by file name), or None when it

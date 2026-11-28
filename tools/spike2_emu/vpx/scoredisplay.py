@@ -6,8 +6,7 @@ running, nothing meaningful is written there, so it shows stale text beside
 the playfield, on the desktop and in VR. Its flashers get opacity 0, which VPX
 doesn't draw; the script only ever sets their image and visibility.
 
-GameItems are not in the table's MAC, so the streams are replaced in place,
-as padmigrate does for the controller name.
+GameItems are not in the table's MAC, so the streams are replaced in place.
 """
 
 import os
@@ -58,14 +57,7 @@ def hide_in_place(path, script):
         table.ole.close()
     if not streams:
         return []
-    tmp = path + ".score-display.tmp"
-    vpxfile.write_patched(path, tmp, streams=streams)
-    check = vpxfile.VpxTable(tmp)
-    ok = check.verify()
-    check.ole.close()
-    if not ok:
-        os.remove(tmp)
+    if not vpxfile.patch_in_place(path, streams=streams):
         raise OSError("%s does not verify with its score display hidden; it was left as it was."
                       % os.path.basename(path))
-    os.replace(tmp, path)
     return ["the table's own score display (%d flashers) hidden: the Stern LCD replaces it" % len(streams)]

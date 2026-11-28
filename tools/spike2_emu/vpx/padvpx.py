@@ -246,9 +246,9 @@ def vpx_ini_path():
 
 def vpx_ini_get(keys, section="Player", path=None):
     """The values of `keys` in a section of Visual Pinball's ini, as written
-    there ("" for a key that has no line)."""
+    there (None for a key that has no line)."""
     path = path or vpx_ini_path()
-    got = {k: "" for k in keys}
+    got = {k: None for k in keys}
     try:
         with open(path, encoding="utf-8-sig", errors="surrogateescape") as file:
             lines = file.read().split("\n")
@@ -269,7 +269,8 @@ def vpx_ini_get(keys, section="Player", path=None):
 
 def vpx_ini_set(keys, section="Player", path=None):
     """Set `keys` in a section of Visual Pinball's ini (`Key = Value` lines
-    under `[Section]`), keeping everything else as it is."""
+    under `[Section]`), keeping everything else as it is. A value of None
+    removes the key's line, as vpx_ini_get reports a key that has none."""
     path = path or vpx_ini_path()
     newline, encoding = "\n", "utf-8"
     try:
@@ -287,7 +288,7 @@ def vpx_ini_set(keys, section="Player", path=None):
         if s.startswith("[") and s.endswith("]"):
             if in_sect and not done:
                 for k, v in keys.items():
-                    if k not in seen:
+                    if k not in seen and v is not None:
                         out.append("%s = %s" % (k, v))
                 done = True
             in_sect = s[1:-1].lower() == section.lower()
@@ -297,15 +298,16 @@ def vpx_ini_set(keys, section="Player", path=None):
             k = s.split("=", 1)[0].strip()
             for want in keys:
                 if k.lower() == want.lower():
-                    ln = "%s = %s" % (want, keys[want])
+                    ln = None if keys[want] is None else "%s = %s" % (want, keys[want])
                     seen.add(want)
-        out.append(ln)
+        if ln is not None:
+            out.append(ln)
     if not any(ln.strip().lower() == "[%s]" % section.lower() for ln in out):
         out += ["[%s]" % section]
         in_sect = True
     if in_sect and not done:
         for k, v in keys.items():
-            if k not in seen:
+            if k not in seen and v is not None:
                 out.append("%s = %s" % (k, v))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding=encoding, errors="surrogateescape", newline=newline) as file:

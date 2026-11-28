@@ -215,9 +215,10 @@ def test_play_in_vr_launches_the_vr_player(player, tmp_path, monkeypatch):
     player.setup.settings["vr"] = True
     player.setup.check_vpx = Mock(return_value=Mock(state="Ready"))
     player.setup.vr_status = Mock(return_value=("SteamVR", ""))
-    player.setup.vpx_executable = Mock(side_effect=lambda vr=False: None if vr else tmp_path / "VPinballX64.exe")
-    with pytest.raises(ValueError, match="Visual Pinball X folder"):
-        player.play(Game("godzilla_le", "card.raw", "table.vpx"), Mock())
+    player.setup.vpx_executable = Mock(return_value=tmp_path / "VPinballX_GL64.exe")
+    stop = Mock(side_effect=RuntimeError("stopped after choosing the player"))
+    with pytest.raises(RuntimeError, match="stopped after choosing the player"):
+        player.play(Game("godzilla_le", "card.raw", "table.vpx"), stop)
     player.setup.vpx_executable.assert_called_once_with(vr=True)
 
 

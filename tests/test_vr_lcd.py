@@ -1,4 +1,4 @@
-"""The Stern LCD in the VR backbox (docs/vr-plan.md, Phase 3)."""
+"""The Stern LCD in the VR backbox."""
 
 import ctypes
 from pathlib import Path
@@ -101,6 +101,19 @@ class VrLcdTest(unittest.TestCase):
                 self.open(folder, b"game monitor=1 mode=free\n", Mock(side_effect=RuntimeError("no window")))
             self.assertEqual((Path(folder) / "display.conf").read_bytes(), b"game monitor=1 mode=free\n")
 
+    def test_a_run_stopped_before_close_is_put_back_by_the_next(self):
+        original = b"game monitor=2 mode=fullscreen border=0 x=0 y=468 w=2560 h=1440 fs=1\n"
+        for before in (original, None):
+            with self.subTest(before=before), TemporaryDirectory() as folder:
+                self.open(folder, before)                   # never closed: the app was stopped
+                conf = Path(folder) / "display.conf"
+                self.assertNotEqual(conf.read_bytes() if conf.exists() else None, before)
+                vpx_lcd.restore_display(folder)
+                self.assertEqual(conf.read_bytes() if conf.exists() else None, before)
+                self.assertEqual([p.name for p in Path(folder).iterdir()], ["display.conf"] if before else [])
+                vpx_lcd.restore_display(folder)             # nothing left to put back
+                self.assertEqual(conf.read_bytes() if conf.exists() else None, before)
+
 
 class IniLineEndingsTest(unittest.TestCase):
     def test_setting_a_key_keeps_vpxs_crlf_and_bom(self):
@@ -136,6 +149,7 @@ class VrLaunchOrderTest(unittest.TestCase):
             return proc
 
         with patch.object(play.vpx_lcd, "VrLcd", side_effect=opened), \
+                patch.object(play.vpx_lcd, "restore_display", side_effect=lambda: events.append("restored")), \
                 patch.object(play, "vr_ini", return_value=None), \
                 patch.object(play.vpx_lcd, "fullscreen_target", return_value=None), \
                 patch.object(play.padcontroller.Rig, "board_run", return_value=None), \
@@ -147,10 +161,10 @@ class VrLaunchOrderTest(unittest.TestCase):
         return events
 
     def test_the_lcd_is_set_up_before_the_run_and_put_back_after_it_stops(self):
-        self.assertEqual(self.run_play(True), ["lcd opened", "start", "vpx", "stop", "lcd closed"])
+        self.assertEqual(self.run_play(True), ["restored", "lcd opened", "start", "vpx", "stop", "lcd closed"])
 
-    def test_a_desktop_run_leaves_it_alone(self):
-        self.assertEqual(self.run_play(False), ["start", "vpx", "stop"])
+    def test_a_desktop_run_only_restores_what_a_stopped_vr_run_left(self):
+        self.assertEqual(self.run_play(False), ["restored", "start", "vpx", "stop"])
 
 
 @unittest.skipUnless(sys.platform == "win32", "Win32 windows")

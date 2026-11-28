@@ -78,9 +78,9 @@ def change(action):
 
 
 def drop_legacy(winreg):
-    """Unregister the PAD.Controller this installation registered before it had
-    its own name (0.1.0), so an upgrade leaves no registration behind pointing
-    here. One that another app (Pinball Asset Decryptor) owns is left alone."""
+    """Unregister the PAD.Controller an earlier version of this installation
+    registered, so an upgrade leaves no registration behind pointing here. One
+    that another app (Pinball Asset Decryptor) owns is left alone."""
     try:
         path = winreg.QueryValue(winreg.HKEY_LOCAL_MACHINE,
                                  rf"Software\Classes\CLSID\{controller_id.LEGACY_CLSID}\PythonCOMPath")

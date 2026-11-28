@@ -146,7 +146,7 @@ class StandaloneSetupTest(unittest.TestCase):
     def test_vpx_does_not_read_the_inherited_kit_and_saves_browse_selection(self):
         with patch.object(setup.vpxsetup, "find_vpx", return_value="") as find:
             self.assertEqual(self.app.check_vpx().state, "Missing")
-        find.assert_called_once_with(use_kit=False)
+        self.assertEqual({c.kwargs.get("use_kit") for c in find.call_args_list}, {False})
         path = self.app.data / "VPinballX64.exe"
         path.touch()
         self.app.choose_vpx(path)
@@ -163,7 +163,7 @@ class StandaloneSetupTest(unittest.TestCase):
         self.app.choose_vpx(folder)
         self.assertEqual(self.app.vpx_executable(), dx9)
         self.assertEqual(self.app.vpx_executable(vr=True), gl)
-        self.assertEqual(self.app.settings["vpx_exe"], str(dx9))   # what app 0.1.0 reads
+        self.assertEqual(self.app.settings["vpx_exe"], str(dx9))   # what earlier versions read
         with patch.object(setup.vpxsetup, "vpx_version", return_value=(10, 8, 0)) as version, \
                 patch.object(setup.vpxsetup, "vr_runtime", return_value=("SteamVR", "")) as runtime:
             check = self.app.check_vpx()

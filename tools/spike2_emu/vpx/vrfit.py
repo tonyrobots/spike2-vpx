@@ -1,4 +1,4 @@
-"""Fit a table's VR backbox DMD to the LCD's 16:9 (docs/vr-plan.md, Phase 4).
+"""Fit a table's VR backbox DMD to the LCD's 16:9.
 
 The VR backbox DMD is a Flasher with IDMD set. VPX maps the DMD picture over
 its drag points' bounding box (top at the smallest y), then rotates it by
@@ -243,14 +243,7 @@ def backbox_in_place(path, mapping=None):
         table.ole.close()
     if not streams and not new_items:
         return rep
-    tmp = path + ".vr-backbox.tmp"
-    vpxfile.write_patched(path, tmp, new_items=new_items, script=script, streams=streams)
-    check = vpxfile.VpxTable(tmp)
-    ok = check.verify()
-    check.ole.close()
-    if not ok:
-        os.remove(tmp)
+    if not vpxfile.patch_in_place(path, new_items=new_items, script=script, streams=streams):
         raise OSError("%s does not verify with its backbox DMD reshaped; it was left as it was."
                       % os.path.basename(path))
-    os.replace(tmp, path)
     return rep

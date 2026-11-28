@@ -55,7 +55,7 @@ class VrLaunchTest(unittest.TestCase):
         put_back()
         self.assertEqual(self.keys("PlayerVR", "AskToTurnOn", "TableX"), {"AskToTurnOn": "1", "TableX": "9"})
         self.assertEqual(self.keys("Player", "CaptureExternalDMD", "CapturePUP"),
-                         {"CaptureExternalDMD": "0", "CapturePUP": ""})
+                         {"CaptureExternalDMD": "0", "CapturePUP": None})
 
     def test_a_desktop_launch_of_the_opengl_player_turns_vr_off(self):
         put_back = play.vr_ini(Path("VPX/VPinballX_GL64.exe"), False)
@@ -96,6 +96,9 @@ class PreparedLaunchTest(unittest.TestCase):
         display = patch.object(play.vpx_lcd, "fullscreen_target", return_value=None)
         self.fullscreen_target = display.start()
         self.addCleanup(display.stop)
+        restore = patch.object(play.vpx_lcd, "restore_display")
+        restore.start()
+        self.addCleanup(restore.stop)
 
     def test_raw_image_detection_prefers_a_unique_title_match(self):
         with TemporaryDirectory() as folder:

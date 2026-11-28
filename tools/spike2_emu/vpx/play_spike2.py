@@ -52,35 +52,29 @@ def read_title(table, script=None):
     return title
 
 
-def own_controller(table, script):
-    """Move a table prepared for the legacy PAD.Controller to this app's
-    controller where it is (padmigrate). Returns what was changed."""
-    try:
-        return padmigrate.controller_in_place(str(table), script)
-    except OSError as exc:
-        raise RuntimeError(f"Could not move this table to the {controller_id.PROGID} controller. {exc}") from exc
-
-
-def hide_score_display(table, script):
-    """Hide the table's own score display where it is (scoredisplay): the
-    Stern LCD replaces it. Returns what was changed."""
+def prepare_in_place(table, script, title, vr):
+    """Bring the table up to date where it is before a run: this app's
+    controller (padmigrate), its own score display hidden because the Stern
+    LCD replaces it (scoredisplay) and, for VR, its backbox DMD fitted to the
+    LCD as the title's map says (vrfit). Each step changes the table once.
+    Returns what was changed or found."""
     import scoredisplay
-
-    try:
-        return scoredisplay.hide_in_place(str(table), script)
-    except OSError as exc:
-        raise RuntimeError(f"Could not hide this table's own score display. {exc}") from exc
-
-
-def fit_for_vr(table, title):
-    """Give the table's VR backbox DMD the LCD's 16:9 shape where it is, placed
-    as the title's map says (vrfit). Returns what was changed or found."""
     import vrfit
 
-    try:
-        return vrfit.backbox_in_place(str(table), padlaunch.table_map(title))
-    except (OSError, ValueError) as exc:
-        raise RuntimeError(f"Could not fit this table's VR backbox to the LCD. {exc}") from exc
+    path = str(table)
+    steps = [(f"move this table to the {controller_id.PROGID} controller",
+              lambda: padmigrate.controller_in_place(path, script)),
+             ("hide this table's own score display", lambda: scoredisplay.hide_in_place(path, script))]
+    if vr:
+        steps.append(("fit this table's VR backbox to the LCD",
+                      lambda: vrfit.backbox_in_place(path, padlaunch.table_map(title))))
+    lines = []
+    for what, step in steps:
+        try:
+            lines += step()
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"Could not {what}. {exc}") from exc
+    return lines
 
 
 def resolve_vpx(exe, vr=False):
@@ -98,7 +92,7 @@ def resolve_vpx(exe, vr=False):
             raise ValueError(f"{Path(exe).parent} has no VPX player that can play in VR.")
         exe = Path(found)
     if not exe or not exe.is_file():
-        raise ValueError("Pass the path to %s with -VpxExe." % " or ".join(vpx_exe_names()))
+        raise ValueError("Pass the path to %s with -VpxExe." % vpx_exe_names())
     return exe.resolve()
 
 
@@ -263,6 +257,7 @@ def play(launch, exe, table, timeout, progress=None, *, overlap=False, disable_b
     # COM can discover the run from the board independently of VPX's environment.
     if padcontroller.Rig.board_run(launch.title):
         raise RuntimeError(f"Close the existing {launch.title} rig before starting this table.")
+    vpx_lcd.restore_display()       # a VR run stopped before it could put the user's back
     lighting = padlighting.settings(lighting)
     config = None
     notice = ""
@@ -444,12 +439,8 @@ def main():
             raise ValueError(f"Invalid native SPIKE 2 game name in the map for {title}.")
         exe = resolve_vpx(args.vpx_exe, args.vr)
         overlap = check_controller()
-        script = embedded_script(table)
-        for line in own_controller(table, script) + hide_score_display(table, script):
+        for line in prepare_in_place(table, embedded_script(table), title, args.vr):
             print(line, flush=True)
-        if args.vr:
-            for line in fit_for_vr(table, title):
-                print(line, flush=True)
 
         distro = args.distro or padlaunch.distro()
         card = args.card
