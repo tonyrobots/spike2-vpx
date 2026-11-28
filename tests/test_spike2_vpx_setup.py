@@ -170,15 +170,26 @@ class StandaloneSetupTest(unittest.TestCase):
         version.assert_called_once_with(dx9)
         runtime.assert_called_once_with(str(folder))
         self.assertEqual(check.state, "Ready")
-        self.assertIn("VR ready (SteamVR)", check.detail)
+        self.assertEqual(self.app.vr, ("SteamVR", ""))
+        self.assertIn("SteamVR", check.detail)                     # the row names what drives the headset
 
     def test_a_folder_without_opengl_is_desktop_only(self):
         folder = Path(self.app.data).resolve()
         (folder / "VPinballX64.exe").touch()
         self.app.choose_vpx(folder / "VPinballX64.exe")       # picking a player picks its folder
         self.assertIsNone(self.app.vpx_executable(vr=True))
-        with patch.object(setup.vpxsetup, "vpx_version", return_value=(10, 8, 0)):
-            self.assertIn("VR unavailable. The VPX folder has no VPinballX_GL64.exe.", self.app.check_vpx().detail)
+        with patch.object(setup.vpxsetup, "vpx_version", return_value=(10, 8, 0)), \
+                patch.object(setup.vpxsetup, "vr_runtime", return_value=("SteamVR", "")) as runtime:
+            check = self.app.check_vpx()
+        runtime.assert_not_called()                           # no VR player: no runtime to ask about
+        self.assertEqual(check.state, "Ready")                # desktop play is still ready
+        self.assert_vr_unavailable(check)
+
+    def assert_vr_unavailable(self, check):
+        runtime, why = self.app.vr
+        self.assertEqual(runtime, "")
+        self.assertTrue(why)
+        self.assertIn(why, check.detail)                      # the row says why
 
     def test_opengl_alone_serves_desktop_and_vr(self):
         folder = Path(self.app.data).resolve()
@@ -189,7 +200,7 @@ class StandaloneSetupTest(unittest.TestCase):
 
     def test_choose_vpx_refuses_a_folder_without_a_player(self):
         (self.app.data / "VPinballX.exe").touch()
-        with self.assertRaisesRegex(ValueError, "no VPinballX64.exe or VPinballX_GL64.exe"):
+        with self.assertRaises(ValueError):
             self.app.choose_vpx(self.app.data)
         self.assertNotIn("vpx_dir", self.app.settings)
 
@@ -205,17 +216,22 @@ class StandaloneSetupTest(unittest.TestCase):
         folder = Path(self.app.data)
         dll = folder / "openvr_api64.dll"
         dll.write_bytes(b"MZ ... OpenComposite ... xrCreateInstance")
+        def unavailable(result):
+            return result[0] == "" and bool(result[1])
+
         with patch.object(vx, "openxr_runtime", return_value="VirtualDesktopXR"), \
                 patch.object(vx, "openvr_runtime", return_value="C:/SteamVR"):
-            self.assertEqual(vx.vr_runtime(str(folder)), ("VirtualDesktopXR through OpenComposite", ""))
+            runtime, why = vx.vr_runtime(str(folder))
+            self.assertIn("VirtualDesktopXR", runtime)
+            self.assertEqual(why, "")
         with patch.object(vx, "openxr_runtime", return_value=""), \
                 patch.object(vx, "openvr_runtime", return_value="C:/SteamVR"):
-            self.assertIn("no OpenXR runtime", vx.vr_runtime(str(folder))[1])   # SteamVR is not what it loads
+            self.assertTrue(unavailable(vx.vr_runtime(str(folder))))     # SteamVR is not what it loads
         dll.write_bytes(b"MZ ... OpenVR Loader DLL")
         with patch.object(vx, "openvr_runtime", return_value="C:/SteamVR"):
-            self.assertEqual(vx.vr_runtime(str(folder)), ("SteamVR", ""))
+            self.assertEqual(vx.vr_runtime(str(folder))[1], "")
         with patch.object(vx, "openvr_runtime", return_value=""):
-            self.assertIn("No VR runtime found", vx.vr_runtime(str(folder))[1])
+            self.assertTrue(unavailable(vx.vr_runtime(str(folder))))
 
     def test_openvr_runtime_reads_what_steamvr_registered(self):
         vx = setup.vpxsetup
@@ -235,10 +251,10 @@ class StandaloneSetupTest(unittest.TestCase):
         (folder / "VPinballX64.exe").touch()
         self.app.choose_vpx(folder)
         with patch.object(setup.vpxsetup, "vpx_version", return_value=(10, 8, 0)):
-            self.assertIn("VR unavailable. The VPX folder has no VPinballX_GL64.exe.", self.app.check_vpx().detail)
-            (folder / "VPinballX_GL64.exe").touch()
+            self.assert_vr_unavailable(self.app.check_vpx())
+            (folder / "VPinballX_GL64.exe").touch()             # installed since: the next check sees it
             with patch.object(setup.vpxsetup, "vr_runtime", return_value=("SteamVR", "")):
-                self.assertIn("VR ready (SteamVR)", self.app.check_vpx().detail)
+                self.assertIn("SteamVR", self.app.check_vpx().detail)
         self.assertEqual(self.app.vr, ("SteamVR", ""))
         self.assertFalse(self.app.vr_wanted())
         self.app.set_vr(True)

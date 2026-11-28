@@ -201,25 +201,57 @@ def test_play_in_vr_refuses_plainly_when_vr_is_unavailable(player, tmp_path, mon
 
     player.setup.settings["vr"] = True
     player.setup.check_vpx = Mock(return_value=Mock(state="Ready"))
-    player.setup.vr_status = Mock(return_value=("", "No VR runtime found."))
+    why = "the reason Setup gave"
+    player.setup.vr_status = Mock(return_value=("", why))
     launch = Mock()
     monkeypatch.setattr(module.padlaunch, "Launch", launch)
-    with pytest.raises(ValueError, match="Enable VR is on, but VR is unavailable. No VR runtime found."):
+    with pytest.raises(ValueError, match=why):                 # the player is told why
         player.play(Game("godzilla_le", "card.raw", "table.vpx"), Mock())
     launch.assert_not_called()
 
 
-def test_play_in_vr_launches_the_vr_player(player, tmp_path, monkeypatch):
+def play_through(player, tmp_path, monkeypatch, vr, vr_status):
+    """Play a game with Enable VR set to *vr* until the launch: what
+    play_spike2.play and prepare_in_place were given."""
     from spike2_vpx import player as module
 
-    player.setup.settings["vr"] = True
+    image, table = tmp_path / "card.raw", tmp_path / "Godzilla (PAD).vpx"
+    image.touch()
+    table.touch()
+    game = Game("godzilla_le", str(image), str(table))
+    player.setup.settings["vr"] = vr
     player.setup.check_vpx = Mock(return_value=Mock(state="Ready"))
-    player.setup.vr_status = Mock(return_value=("SteamVR", ""))
-    player.setup.vpx_executable = Mock(return_value=tmp_path / "VPinballX_GL64.exe")
-    stop = Mock(side_effect=RuntimeError("stopped after choosing the player"))
-    with pytest.raises(RuntimeError, match="stopped after choosing the player"):
-        player.play(Game("godzilla_le", "card.raw", "table.vpx"), stop)
-    player.setup.vpx_executable.assert_called_once_with(vr=True)
+    player.setup.vr_status = vr_status
+    player.setup.vpx_executable = lambda vr=False: tmp_path / ("VPinballX_GL64.exe" if vr else "VPinballX64.exe")
+    player.inspect_image = Mock(return_value=game)
+    monkeypatch.setattr(module.padisplay, "monitors", lambda: [
+        {"n": 1, "x": 0, "y": 0, "w": 1920, "h": 1080, "primary": True, "device": "primary"}])
+    monkeypatch.setattr(module.play_spike2, "check_controller", Mock())
+    monkeypatch.setattr(module.play_spike2, "embedded_script", lambda _: (
+        'Controller.GameName = "godzilla_le"\nCreateObject("Spike2Vpx.Controller")'))
+    prepare = Mock(return_value=[])
+    monkeypatch.setattr(module.play_spike2, "prepare_in_place", prepare)
+    monkeypatch.setattr(module.padlaunch, "Launch", Mock())
+    launched = Mock(return_value=0)
+    monkeypatch.setattr(module.play_spike2, "play", launched)
+    assert player.play(game, Mock()) == 0
+    return launched, prepare
+
+
+def test_play_in_vr_launches_the_vr_player_in_vr(player, tmp_path, monkeypatch):
+    launched, prepare = play_through(player, tmp_path, monkeypatch, True, Mock(return_value=("SteamVR", "")))
+    assert launched.call_args.args[1] == (tmp_path / "VPinballX_GL64.exe").resolve()
+    assert launched.call_args.kwargs["vr"] is True
+    assert prepare.call_args.args[3] is True                    # the backbox is fitted for VR
+
+
+def test_desktop_play_never_waits_on_vr(player, tmp_path, monkeypatch):
+    # A broken VR setup must not block play with Enable VR off.
+    broken = Mock(side_effect=AssertionError("VR was checked for a desktop game"))
+    launched, prepare = play_through(player, tmp_path, monkeypatch, False, broken)
+    assert launched.call_args.args[1] == (tmp_path / "VPinballX64.exe").resolve()
+    assert launched.call_args.kwargs["vr"] is False
+    assert prepare.call_args.args[3] is False
 
 
 def test_zip_import_extracts_one_verified_card_without_using_archive_paths(player, tmp_path, monkeypatch):

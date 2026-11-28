@@ -633,3 +633,51 @@ Still open: nothing.
   panel's texture window or the backglass primitive and map it into the
   DMD flasher's plane (method in the JAWS and Deadpool notes above). Keep
   table specifics and history in maps and this file, not in code.
+
+## Preparing the upstream PRs (decided 2026-11-27)
+
+- Split into PRs in this order: C+D (x-origin fix for monitors left of or
+  above the main one; INI keeps CRLF/BOM), then A (own controller
+  identity and migration), then F (choose the VPX folder, OpenGL build),
+  then E+G (score displays hidden; VR). Leave this file and
+  `docs/vr-phase0/` out of every PR.
+- B (the controller no longer saves the VPX window's placement) stays
+  removed and goes in the VR PR with its reason: with a cabinet layout
+  `cabinet.apply` rewrites `player` every launch; without one the window
+  is borderless unless `padvpx player frame on`; and the save records any
+  settled rect, so VR's 640x640 preview shrank later desktop games.
+- E stays a play-time, in-place step (upstream's own convention:
+  `quiet_in_place`, `service_keys_in_place`). It belongs in table prep and
+  moves there if re-prep lands.
+- Post the re-prep issue below to `ajbergh/spike2-vpx` only after the PR
+  exists, and link it.
+
+### Draft issue: Re-prepare a table in place after a map or patcher change
+
+**Problem**
+
+There's no way to re-prepare a table once it has a playable `(PAD).vpx` copy. `Player.prepare_table` handles two cases:
+
+- If the chosen file is already prepared, it's paired as it is, with no changes.
+- If the original table is chosen again, a new copy is made beside it (`Name 2 (PAD).vpx`, then `Name 3 (PAD).vpx`, and so on). The existing prepared table is never replaced.
+
+So when a map is fixed, or the patcher changes, an existing prepared table can't pick up the fix. The user has to choose the original again and gets another numbered copy, and the old ones pile up beside the table.
+
+This has also led to a second way of updating tables. `vpxsounds.quiet_in_place` and `vpxshadow.service_keys_in_place` patch an already-prepared table where it is, at play time, because re-preparing isn't possible. Each fix like this has to be written twice: once in the patcher for new tables, and once as an in-place step for old ones.
+
+An upcoming PR of mine follows the same pattern, for lack of a re-prep option. It hides a table's own flasher score display, which the Stern LCD replaces, and moves tables prepared for `PAD.Controller` to the app's own controller name. Both are done at play time, in place, so that tables already prepared get them too. The score-display change really belongs in the patcher, and would move there once tables can be re-prepared. The controller move would stay at play time either way, since those tables can't load the controller until they're moved.
+
+**Proposal**
+
+1. **Record the source.** When a table is prepared, save the original table's path with the pairing (a new `Game` field).
+2. **Prepare again, in place.** Add a **Prepare again** action for a prepared game. It re-runs the patcher on the recorded original and replaces the prepared table and its companion files, instead of making a numbered copy. It's built the same way the current prepare is, in a temporary folder beside the table, and swapped in only once it has finished.
+3. **Pairings without a recorded source.** Ask the user to choose the original once. Alternatively, look in the prepared table's folder for an unpatched table that matches the same map.
+
+Once this exists, a fix can live only in the patcher, and existing tables get it by being prepared again.
+
+**Open questions**
+
+- **Manual or automatic?** Prepared tables could carry a patcher or map version and be re-prepared at play when it's out of date. Manual seems safer to start with.
+- **User edits.** Re-preparing discards any changes made to the prepared table itself. Is a warning enough, or should the previous copy be kept as a backup?
+- **Missing original.** If the original has been moved or deleted, should the action ask for it, or be unavailable?
+- **Existing in-place fixes.** Should they stay as they are, or move into the patcher once tables can be re-prepared?

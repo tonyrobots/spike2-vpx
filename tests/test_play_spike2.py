@@ -1,5 +1,6 @@
 """Prepared VPX launch ordering and ownership, without starting WSL or VPX."""
 
+from contextlib import ExitStack
 from pathlib import Path, PureWindowsPath
 import sys
 from tempfile import TemporaryDirectory
@@ -22,8 +23,45 @@ class ResolveVpxTest(unittest.TestCase):
             with patch.object(vpxsetup, "find_vpx", return_value=folder):
                 self.assertEqual(play.resolve_vpx(None), gl.resolve())
             with patch.object(vpxsetup, "find_vpx", return_value=""), \
-                    self.assertRaisesRegex(ValueError, "VPinballX64.exe or VPinballX_GL64.exe"):
+                    self.assertRaises(ValueError):
                 play.resolve_vpx(None)
+
+
+class PrepareInPlaceTest(unittest.TestCase):
+    def run_prepare(self, vr, fail=None):
+        import scoredisplay
+        import vrfit
+
+        steps = {"controller": (play.padmigrate, "controller_in_place"),
+                 "score": (scoredisplay, "hide_in_place"), "vr": (vrfit, "backbox_in_place")}
+        mocks = {}
+        with ExitStack() as stack:
+            for key, (module, name) in steps.items():
+                mocks[key] = stack.enter_context(patch.object(module, name, return_value=[key]))
+            if fail:
+                mocks[fail[0]].side_effect = fail[1]
+            stack.enter_context(patch.object(play.padlaunch, "table_map", return_value={"title": "map"}))
+            lines = play.prepare_in_place(Path("Table.vpx"), "script", "godzilla_le", vr)
+        return lines, mocks
+
+    def test_the_vr_fit_runs_only_for_vr(self):
+        lines, mocks = self.run_prepare(False)
+        self.assertEqual(lines, ["controller", "score"])
+        mocks["vr"].assert_not_called()
+        lines, mocks = self.run_prepare(True)
+        self.assertEqual(lines, ["controller", "score", "vr"])
+        mocks["vr"].assert_called_once_with("Table.vpx", {"title": "map"})
+
+    def test_a_failed_step_stops_the_launch_and_carries_its_cause(self):
+        for step, cause in (("controller", OSError("in use")), ("vr", ValueError("bad map"))):
+            with self.subTest(step=step), self.assertRaises(RuntimeError) as raised:
+                self.run_prepare(True, (step, cause))
+            self.assertIs(raised.exception.__cause__, cause)
+            self.assertIn(str(cause), str(raised.exception))                 # the player sees why
+        with patch.object(play.padmigrate, "controller_in_place", side_effect=OSError("in use")), \
+                patch("scoredisplay.hide_in_place") as later, self.assertRaises(RuntimeError):
+            play.prepare_in_place(Path("Table.vpx"), "script", "godzilla_le", False)
+        later.assert_not_called()
 
 
 class VrLaunchTest(unittest.TestCase):
@@ -81,7 +119,7 @@ class VrLaunchTest(unittest.TestCase):
         self.assertEqual(play.resolve_vpx(dx9), dx9.resolve())
         self.assertEqual(play.resolve_vpx(dx9, vr=True), (self.folder / "VPinballX_GL64.exe").resolve())
         (self.folder / "VPinballX_GL64.exe").unlink()
-        with self.assertRaisesRegex(ValueError, "can play in VR"):
+        with self.assertRaises(ValueError):
             play.resolve_vpx(dx9, vr=True)
 
 

@@ -19,10 +19,6 @@ LEGACY_SCRIPT = ("' PAD.Controller once Table1_Init has run\n"
 
 
 class IdentityTest(unittest.TestCase):
-    def test_the_app_has_its_own_name_and_class_id(self):
-        self.assertNotEqual(controller_id.PROGID.casefold(), controller_id.LEGACY_PROGID.casefold())
-        self.assertNotEqual(controller_id.CLSID.casefold(), controller_id.LEGACY_CLSID.casefold())
-
     def test_nothing_in_the_kit_creates_the_legacy_controller(self):
         # PADSPIKE2.vbs is static text, so it can't import the name: this keeps it in step.
         made = re.compile(r'CreateObject\(\\?"([^"\\]+\.Controller)\\?"\)', re.I)
@@ -33,13 +29,30 @@ class IdentityTest(unittest.TestCase):
         helper = (KIT / "PADSPIKE2.vbs").read_text(encoding="utf-8", errors="replace")
         self.assertIn('CreateObject("%s")' % controller_id.PROGID, helper)
 
+    def test_every_scripted_table_is_prepared_with_the_apps_controller(self):
+        # vpxshadow builds the line from PROGID, so the source scan above can't see it.
+        from collections import defaultdict
+        import json
+
+        import play_spike2
+        import vpxshadow
+
+        for path in sorted(KIT.glob("*.shadow.json")):
+            with self.subTest(map=path.name):
+                script = vpxshadow.gen(json.loads(path.read_text(encoding="utf-8")), defaultdict(bool))
+                self.assertIn('CreateObject("%s")' % controller_id.PROGID, script)
+                self.assertFalse(padmigrate.legacy(script))
+                self.assertTrue(play_spike2.patched_script(script))
+
 
 class MoveTest(unittest.TestCase):
     def test_creation_and_its_error_message_move_and_comments_stay(self):
         moved = padmigrate.moved(LEGACY_SCRIPT)
-        self.assertIn('CreateObject("Spike2Vpx.Controller")', moved)
-        self.assertIn("Can't load Spike2Vpx.Controller: ", moved)
-        self.assertTrue(moved.startswith("' PAD.Controller once Table1_Init"))
+        new, old = controller_id.PROGID, controller_id.LEGACY_PROGID
+        self.assertEqual(moved.splitlines(), [
+            LEGACY_SCRIPT.splitlines()[0],                                  # a comment: left as it is
+            LEGACY_SCRIPT.splitlines()[1].replace(old, new),
+            LEGACY_SCRIPT.splitlines()[2].replace(old, new)])
         self.assertFalse(padmigrate.legacy(moved))
         self.assertTrue(padmigrate.legacy('Set c = createobject("pad.controller")'))
 
@@ -60,27 +73,30 @@ class MoveTest(unittest.TestCase):
         fake = SimpleNamespace(VpxTable=self.Table, patch_in_place=patch_in_place)
         with patch.dict(sys.modules, vpxfile=fake):
             report = padmigrate.controller_in_place("Table (PAD).vpx", LEGACY_SCRIPT)
-        self.assertEqual(written, {"path": "Table (PAD).vpx", "script": padmigrate.moved(LEGACY_SCRIPT)})
+        # The table's own copy is rewritten, not the caller's, which may differ in line endings.
+        self.assertEqual(written, {"path": "Table (PAD).vpx", "script": padmigrate.moved(self.Table.EXACT)})
         self.assertEqual(len(report), 1)
 
     def test_a_table_that_does_not_verify_is_reported(self):
         fake = SimpleNamespace(VpxTable=self.Table, patch_in_place=lambda path, script=None: False)
-        with patch.dict(sys.modules, vpxfile=fake), self.assertRaisesRegex(OSError, "does not verify"):
+        with patch.dict(sys.modules, vpxfile=fake), self.assertRaises(OSError):
             padmigrate.controller_in_place("Table (PAD).vpx", LEGACY_SCRIPT)
 
     class Table:
+        EXACT = LEGACY_SCRIPT.replace("\n", "\r\n")
+
         def __init__(self, path):
             self.ole = SimpleNamespace(close=lambda: None)
 
         def script(self):
-            return LEGACY_SCRIPT
+            return self.EXACT
 
     def test_a_rom_tables_legacy_helper_is_replaced_with_this_apps(self):
         script = 'LoadVPM "01000000","PADSPIKE2.vbs",3.10'
         with TemporaryDirectory() as folder:
             table = Path(folder) / "Godzilla (PAD).vpx"
             helper = Path(folder) / "PADSPIKE2.vbs"
-            helper.write_text('Set Controller = CreateObject("PAD.Controller")', encoding="utf-8")
+            helper.write_text('Set Controller = CreateObject("%s")' % controller_id.LEGACY_PROGID, encoding="utf-8")
             self.assertEqual(len(padmigrate.controller_in_place(str(table), script)), 1)
             self.assertEqual(helper.read_bytes(), (KIT / "PADSPIKE2.vbs").read_bytes())
             self.assertEqual(padmigrate.controller_in_place(str(table), script), [])

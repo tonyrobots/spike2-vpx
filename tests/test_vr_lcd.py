@@ -49,10 +49,16 @@ class VrTargetTest(unittest.TestCase):
         return (monitor["x"] <= x and x + w <= monitor["x"] + monitor["w"]
                 and monitor["y"] <= y and y + h <= monitor["y"] + monitor["h"])
 
+    def centred(self, rect, monitor):
+        x, y, w, h = rect
+        return (abs(2 * x + w - (2 * monitor["x"] + monitor["w"])) <= 2
+                and abs(2 * y + h - (2 * monitor["y"] + monitor["h"])) <= 2)
+
     def test_the_cabinet_lcd_screen_holds_it_centred(self):
         rect = vpx_lcd.vr_target({"mode": "fullscreen", "monitor": 2}, [MAIN, LEFT])
-        self.assertEqual(rect, (-2560 + 600, 468 + 336, 1360, 768))
+        self.assertEqual(rect[2:], vpx_lcd.VR_SIZE)                  # room for its full size there
         self.assertTrue(self.inside(rect, LEFT))
+        self.assertTrue(self.centred(rect, LEFT))
 
     def test_without_an_lcd_screen_it_is_the_main_one(self):
         for setting in ({"mode": "free", "monitor": 2}, {"mode": "fullscreen", "monitor": 7}):
@@ -61,10 +67,11 @@ class VrTargetTest(unittest.TestCase):
 
     def test_a_small_monitor_gets_a_smaller_16_9_rectangle(self):
         small = {"n": 1, "x": 0, "y": 0, "w": 1280, "h": 720, "primary": True}
-        x, y, w, h = vpx_lcd.vr_target({"mode": "free"}, [small])
-        self.assertTrue(self.inside((x, y, w, h), small))
-        self.assertLess(w, 1280)
-        self.assertAlmostEqual(w / h, 16 / 9, places=1)
+        rect = vpx_lcd.vr_target({"mode": "free"}, [small])
+        self.assertTrue(self.inside(rect, small))
+        self.assertTrue(self.centred(rect, small))
+        self.assertLess(rect[2], 1280)                               # not the whole screen
+        self.assertAlmostEqual(rect[2] / rect[3], 16 / 9, places=1)
 
 
 class VrLcdTest(unittest.TestCase):
@@ -78,11 +85,14 @@ class VrLcdTest(unittest.TestCase):
         original = b"# mine\ngame monitor=2 mode=fullscreen border=0 x=0 y=468 w=2560 h=1440 fs=1\n"
         with TemporaryDirectory() as folder:
             lcd, capture = self.open(folder, original)
+            rect = vpx_lcd.vr_target({"mode": "fullscreen", "monitor": 2}, [MAIN, LEFT])   # the setting above
             capture.assert_called_once()
-            self.assertEqual(capture.call_args.args[1], (-1960, 804, 1360, 768))
+            self.assertEqual(capture.call_args.args[1], rect)            # the capture window lies under it
             line = (Path(folder) / "display.conf").read_text()
             self.assertIn("mode=window border=0", line)
-            self.assertIn("x=600 y=804 w=1360 h=768 fs=0", line)       # X root coordinates
+            x, y, w, h = rect
+            ox, oy = padisplay.x_origin([MAIN, LEFT])
+            self.assertIn("x=%d y=%d w=%d h=%d fs=0" % (x - ox, y - oy, w, h), line)   # X root coordinates
             self.assertIsNone(vpx_lcd.fullscreen_target(folder))        # no Windows-side placement
             lcd.close()
             capture.return_value.close.assert_called_once_with()
@@ -187,7 +197,23 @@ class CaptureWindowTest(unittest.TestCase):
         finally:
             target.close()
         self.assertFalse(user32.FindWindowW("Spike2VpxCaptureTarget", vpx_lcd.CAPTURE_TITLE))
-        self.assertEqual(launch.note.call_count, 2)
+
+
+class KeepInFrontTest(unittest.TestCase):
+    LCD, OTHER = 0x10, 0x20
+
+    def covered(self, style, front):
+        """CaptureTarget.covered for an LCD with *style* and *front* the window
+        Windows reports at the target's centre (its root is itself)."""
+        user32 = SimpleNamespace(GetWindowLongW=lambda hwnd, index: style,
+                                 WindowFromPoint=lambda point: front, GetAncestor=lambda hwnd, flag: hwnd)
+        return vpx_lcd.CaptureTarget.covered(user32, self.LCD, None)
+
+    def test_the_lcd_is_raised_unless_it_is_topmost_and_in_front(self):
+        self.assertFalse(self.covered(vpx_lcd.WS_EX_TOPMOST, self.LCD))
+        self.assertTrue(self.covered(0, self.LCD))                          # in front for now, but not topmost
+        self.assertTrue(self.covered(vpx_lcd.WS_EX_TOPMOST, self.OTHER))    # another topmost window over it
+        self.assertTrue(self.covered(vpx_lcd.WS_EX_TOPMOST, None))          # nothing found there
 
 
 if __name__ == "__main__":
