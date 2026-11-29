@@ -3,6 +3,11 @@
 Goal: play SPIKE 2 tables in a VR headset through Visual Pinball X 10.8's
 OpenGL build (`VPinballX_GL64.exe`), with the Stern LCD visible in the headset.
 
+**Done (2026-11-29).** Upstream merged the series: #4's fixes via its 0.3
+branch, then #7 (controller name), #8 (VPX folder) and #9 (VR), released in
+v0.4.0. This branch is kept as a reference; new work starts from main. Upstream
+#10 (VPX 10.9, a native `spike2lcd` LCD plugin) may change the VR LCD path.
+
 Status (2026-11-27). Branch `vr-support`, last commits `8dcd3d302`
 (phases 3-4), `40be32166` (controller no longer saves the window
 placement), `043293fcd` (score displays hidden, hidden VR-room DMDs shown,
