@@ -41,9 +41,8 @@ Deadpool placement). Nothing pushed.
      above (others "Untested"), maybe used by the app later.
   2. A README VR section: needs, the checkbox, what first VR play changes
      in the table file, per-table `vr_backbox` placement.
-  3. Owner checks: B2S backglass in a VR backbox; one monitor (Win+P "PC
-     screen only", then "Extend"; note whether Virtual Desktop adds a
-     virtual monitor while streaming).
+  3. Owner checks done: one monitor, and the B2S backglass in a VR backbox
+     with the one-screen layout (the always-on-top LCD doesn't cover it).
   4. Follow-ups outside VR (see "Follow-ups outside VR" below, plus the
      ~10 s Start delay with overlap startup).
 
@@ -476,8 +475,6 @@ The original steps:
   - Letterbox (black bars in the capture) was the alternative; not built.
   - Also check that every VR table's backbox uses VPX's DMD texture, given
     that FlexDMD/UltraDMD are stubbed (`vpxshadow.py:752`).
-- Check that `CapturePUP` shows the B2S backglass in VR backboxes. Its
-  window must be on-screen and uncovered.
 - Add a README VR section: needs the GL build plus SteamVR, or OpenComposite
   with an OpenXR runtime (Virtual Desktop and others), and the checkbox.
 - Add a "VR verified" column to the supported-tables list.
@@ -681,3 +678,70 @@ Once this exists, a fix can live only in the patcher, and existing tables get it
 - **User edits.** Re-preparing discards any changes made to the prepared table itself. Is a warning enough, or should the previous copy be kept as a backup?
 - **Missing original.** If the original has been moved or deleted, should the action ask for it, or be unavailable?
 - **Existing in-place fixes.** Should they stay as they are, or move into the patcher once tables can be re-prepared?
+
+### Tracking issue: VR support, in four PRs (posted as upstream #3)
+
+Posted without the clip or a re-prep link; the owner adds the clip by
+editing the issue on GitHub. Each PR's "Series" section links #3.
+PR 1 is upstream #4 (branch `fix-lcd-origin-and-ini`, worktree
+`../spike2-vpx-pr1`). PR 2 is staged, not committed, on `own-controller-name`
+(worktree `../spike2-vpx-pr2`); it waits for #4 to merge, then is rebased onto
+the new main (neighbouring lines in `test_player_workflow.py`) and opened.
+
+**What it does**
+
+SPIKE 2 tables can be played in a VR headset through VPX 10.8's OpenGL build (`VPinballX_GL64.exe`), with the live Stern LCD shown in the table's backbox.
+
+[clip]
+
+Tick **Enable VR** next to **Play**, and the button becomes **Play in VR**. In VR the LCD opens as a borderless window, and VPX captures it as the backbox DMD. The first time a table is played in VR, its backbox DMD is reshaped to the LCD's 16:9 shape in the table file. A map can place it more precisely with a new `vr_backbox` entry. A table with no VR room gets a large LCD where the backbox would stand, shown only in VR. Desktop play is unchanged.
+
+**Tested in a headset** (Meta Quest 3, on both SteamVR and OpenComposite):
+
+| Table (download) | Result |
+|---|---|
+| JAWS 50th (Marty02 VR) | Good, placed by its map |
+| Guardians of the Galaxy 2.1.1 | Good, placed by its map (both GOTG maps) |
+| John Wick | Good, LCD added |
+| Godzilla LE | Good, LCD added |
+| Jurassic Park Pro LE 4.02 | Good, LCD added |
+| Deadpool (VR_Room_JPs_Deadpool_1.8) | Good, map places the LCD over the backglass |
+| Jurassic Park 30th LE (RebelB) | Not supported: its playfield is a photograph, flat in VR |
+
+**The PRs**
+
+Each one is reviewable on its own. I'll open them one at a time, as each merges, so every diff stays clean.
+
+1. **Two display fixes:** the LCD is placed correctly when a monitor sits left of or above the main one, and writing VPX's INI keeps its line endings and BOM. These are plain bug fixes.
+2. **The app's own controller name:** `Spike2Vpx.Controller` instead of `PAD.Controller`. Windows keeps one registration per name, so with Pinball Asset Decryptor installed the two apps took the name from each other, and tables ran whichever controller was registered last. Tables prepared under the old name are moved to the new one the first time they're played. This stands alone: it lets both apps be installed side by side.
+3. **Choose the VPX folder, not an exe:** Setup saves the folder and picks the player from it. This lets the app use `VPinballX_GL64.exe`, which VR needs. It also lets someone whose VPX folder has only the OpenGL build play on the desktop.
+4. **VR:** the **Enable VR** option, the LCD in the backbox, and the per-table fit. It also hides tables' own flasher score displays, which show stale text next to the Stern LCD on the desktop too. It also stops the controller saving where VPX's window was left: in VR it saved the 640×640 preview window, and later desktop games opened that small. With a cabinet layout, the app sets that placement on every launch anyway.
+
+**Design notes**
+
+- Changes to a prepared table (the controller move, hidden score displays, the VR fit) are made in place at play time, once, like `quiet_in_place`, because a prepared table can't be prepared again.
+- Per-table placement is data in the map (`vr_backbox`), not code.
+- What a VR run changes outside the table is put back when VPX closes: the VPX INI keys it sets and the LCD's `display.conf`. If the app is stopped mid-game, the next run restores `display.conf` from a backup. A leftover INI key does no harm: every launch of the OpenGL build sets them again.
+
+Feedback on the approach is welcome before the PRs land, especially on the controller rename.
+
+### Draft PR 2 description (own-controller-name)
+
+Title: Give the controller its own name, Spike2Vpx.Controller
+
+**Why.** Pinball Asset Decryptor registers its controller as `PAD.Controller`, and this app used the same name. Windows keeps one registration per name, so with both apps installed they took it from each other, and tables ran whichever controller was registered last. This app's controller is now `Spike2Vpx.Controller`, with its own class ID, so the two can be installed side by side.
+
+**What changes**
+
+- `controller_id.py` holds the name and class ID, plus the legacy pair. Everything that registers, checks, creates or patches in the controller takes them from there. `PADSPIKE2.vbs` is static text, so a test keeps it in step.
+- **Tables prepared under the old name** are moved to the new one the first time they're played (`padmigrate.py`), so nobody has to prepare them again from the download. A scripted table's embedded script is rewritten and the table re-signed. A ROM table's `PADSPIKE2.vbs` beside it is replaced with this app's copy. Only the `CreateObject` call and its error message change; comments stay as they are.
+- **Registering** also removes the `PAD.Controller` registration an earlier version of this installation left behind. A `PAD.Controller` registered by another app (Pinball Asset Decryptor) is left alone.
+- **The in-place table patch is one shared step.** The move rewrites a table where it is, as `quiet_in_place` and `service_keys_in_place` already do. Rather than a third copy of their write-verify-swap, `vpxfile.patch_in_place` now does it for all three. Their behaviour is unchanged.
+- The Setup checklist row is now "Table controller", and its messages no longer name `PAD.Controller`.
+
+**Tests:** `tests/test_controller_id.py` covers the name everywhere a table creates the controller (including every scripted map's generated script), the move, and dropping only this installation's legacy registration. `tests/test_patch_in_place.py` covers the shared step: verified before it replaces the table, and no leftovers on failure. Play is checked to move a table before VPX opens it.
+
+**Series:** the second of four PRs toward VR support; see #3.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
